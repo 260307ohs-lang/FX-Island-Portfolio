@@ -1,0 +1,7 @@
+numpy
+opencv-python-headless
+Shapely>=2
+PyMuPDF
+openpyxl
+Pillow
+scipy

@@ -1,0 +1,137 @@
+<!doctype html><html lang=ko><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>FX Island · 58</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#9bcfdd;color:#123743;font:14px system-ui}canvas{position:fixed;inset:0;touch-action:none;cursor:grab}header,footer,aside{position:fixed;display:flex;align-items:center;gap:6px;background:#fffef9f5;padding:8px;border-radius:15px;box-shadow:0 4px 22px #15394824}header{left:14px;top:14px;flex-wrap:wrap;max-width:calc(100% - 28px)}b{padding:0 12px;letter-spacing:2px}small{color:#497582}button,select{border:0;border-radius:9px;background:#edf2ef;color:inherit;padding:10px;font:bold 13px system-ui;cursor:pointer}button.on,button:hover{background:#125862;color:white}aside{right:14px;bottom:18px;flex-direction:column}aside button{width:44px}footer{left:14px;bottom:18px;max-width:calc(100% - 95px);padding:12px 15px;display:block;line-height:1.6}select{max-width:162px}#info{font-weight:650} @media(max-width:650px){header{gap:4px}b{font-size:12px;padding:0 6px}button,select{font-size:12px;padding:8px}footer{font-size:12px}select{max-width:145px}}
+</style>
+<canvas></canvas><header><b>FX ISLAND <small>58</small></b><button id=full class=on>2.5D</button><button id=low>높이 축소</button><button id=flat>평면</button><button id=surface>지상 구획</button><button id=train>지하철</button><select id=hub aria-label="환승역 이동" style="max-width:148px"><option value="">환승역 51곳</option></select><select id=review aria-label="사진 순서로 이동"><option value="">사진별 확인</option><option value="0">01 쌍둥이 타워</option><option value="1">02 공항 터미널</option><option value="2">03 활주로 옆</option><option value="3">04 중앙 터미널</option><option value="4">05 북부 공항</option><option value="5">06 경기장</option><option value="6">07 항구</option><option value="7">08 해안 숲</option><option value="8">09 Kingsley</option><option value="9">10 Long Quay</option></select><select id=zone aria-label="구역 이동"><option value="">구역 이동</option></select><select id=spot aria-label="주요 시설"><option value="">주요 시설</option></select><button id=airview>공항 평면</button><button id=canal>동쪽 수로</button><button id=home>전체</button><button id=names class=on>영문명</button><div style="position:relative"><input id=find autocomplete=off placeholder="Search FX Island" style="width:156px;border:1px solid #bdced0;border-radius:8px;padding:9px"><div id=results style="position:absolute;right:0;top:39px;width:min(300px,76vw);display:grid;gap:2px;background:white;max-height:46vh;overflow:auto"></div></div></header>
+<aside><button id=plus>＋</button><button id=minus>−</button><button id=save>PNG</button></aside>
+<footer><div id=info>건물을 누르면 구역과 추정 층수가 표시됩니다.</div><small>흰 점선 활주로　·　회색 도로　·　녹색 밭과 정원　·　층수는 추정값</small></footer>
+<script>
+const D=__CITY__, $=id=>document.getElementById(id),cv=document.querySelector('canvas'),c=cv.getContext('2d'),S=D.stations;
+function path(arr){let p=new Path2D;for(let a of arr){p.moveTo(a[0]/2,a[1]/2);for(let i=2;i<a.length;i+=2)p.lineTo(a[i]/2,a[i+1]/2);p.closePath()}return p}
+const land=path(D.land),roads=path(D.roads),parks=path(D.parks),blocks=D.blocks.map(([id,k,h,l,t,r,b,P])=>({id,k,h,l,t,r,b,p:path(P),P})).sort((a,b)=>Number(!!D.landmarks[a.id])-Number(!!D.landmarks[b.id])||a.b-a.r*.35-b.b+b.r*.35)
+const railGeometry=Object.entries(D.railPaths).map(([k,v])=>[k,path(v)]);let surface=false;const ground=Object.fromEntries(Object.entries(D.ground).map(([k,v])=>[k,path(v)]));let W,H,X,Y,K,F,A=.42,rail=false,selected=0,frame,ratio
+function view(x,y,k){K=Math.min(28,Math.max(F*.6,k));X=W/2-x*K;Y=H/2-y*K;queue()}
+function reset(){if($('hub'))$('hub').value='';if($('review'))$('review').value='';focusItem=null;view(942,770,F);$('zone').value=''}
+function resize(){W=innerWidth;H=innerHeight;ratio=Math.min(devicePixelRatio,1.6);cv.width=W*ratio;cv.height=H*ratio;cv.style.width=W+'px';cv.style.height=H+'px';F=Math.min((W-26)/1884,(H-160)/1540);reset()}
+function queue(){cancelAnimationFrame(frame);frame=requestAnimationFrame(draw)}
+function paint(p,f,s,w){c.fillStyle=f;c.fill(p,'evenodd');if(s){c.strokeStyle=s;c.lineWidth=w;c.stroke(p)}}
+const colors=new Map();function tint(hex,v){let key=hex+v;if(colors.has(key))return colors.get(key);let a=[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16));let result='rgb('+a.map(n=>Math.round(v>0?n+(255-n)*v:n*(1+v))).join(',')+')';colors.set(key,result);return result}
+let detail=document.createElement('canvas'),mini=document.createElement('canvas'),last=null,timer,styleKey=''
+function fast(){
+ if(!last)return queue()
+ cancelAnimationFrame(frame)
+ frame=requestAnimationFrame(()=>{
+ c.setTransform(ratio,0,0,ratio,0,0);c.fillStyle='#9bcfdd';c.fillRect(0,0,W,H)
+ c.drawImage(mini,X-12*K,Y-40*K,1910*K,1590*K)
+ let f=K/last.k;c.drawImage(detail,X-last.x*f,Y-last.y*f,W*f,H*f)
+ })
+ clearTimeout(timer);timer=setTimeout(queue,135)
+}
+function draw(){
+ clearTimeout(timer)
+ let key=[A,rail,surface,named,focusItem?.[0]].join()
+ if(key!==styleKey){
+ styleKey=key
+ let old=[W,H,X,Y,K,ratio,selected];W=1910;H=1590;X=12;Y=40;K=ratio=1;selected=0
+ mini.width=W;mini.height=H;render(mini.getContext('2d'));[W,H,X,Y,K,ratio,selected]=old
+ }
+ render(c);last={k:K,x:X,y:Y}
+ if(detail.width!==cv.width||detail.height!==cv.height){detail.width=cv.width;detail.height=cv.height}
+ detail.getContext('2d').drawImage(cv,0,0)
+}
+function drawAir(c){
+ for(let [x,y,u,v] of D.taxiways){c.save();c.beginPath();c.moveTo(x,y);c.lineTo(u,v);c.lineWidth=6;c.strokeStyle="#758189";c.stroke();c.lineWidth=.45;c.strokeStyle="#ffda66";c.stroke();c.restore()}
+ for(let [key,x,y,u,v,w] of D.runways){
+ let L=Math.hypot(u-x,v-y)
+ c.save();c.translate(x,y);c.rotate(Math.atan2(v-y,u-x))
+ c.fillStyle='#b2bcbb';c.fillRect(-.8,-w/2-.8,L+1.6,w+1.6)
+ c.fillStyle='#394954';c.fillRect(0,-w/2,L,w)
+ c.fillStyle='#f7fbfa'
+ for(let t of [-.44,.44])c.fillRect(0,w*t-.16,L,.32)
+ for(let j=10;j<L-11;j+=7)c.fillRect(j,-.33,3.6,.66)
+ for(let t of [1.5,L-6])for(let j=-3;j<=3;j++)c.fillRect(t,w*j*.113-w*.033,4.5,w*.066)
+ c.restore()
+ }}
+function airFocus(k){
+ const rects={T01:[690,185,300],H03:[1410,300,300],H05:[1653,1130,165],T02:[114,678,310],R03:[225,690,250],T03:[1100,1230,410]};const [x,y,w]=rects[k];view(x,y,Math.min(W-20,H-155)/w)
+}
+function render(c){
+c.setTransform(ratio,0,0,ratio,0,0);c.fillStyle='#9bcfdd';c.fillRect(0,0,W,H);c.translate(X,Y);c.scale(K,K);c.lineJoin='miter';c.miterLimit=2
+paint(land,'#eee9d9','#ddf6ec',2.4);paint(parks,'#55a674');paint(roads,'#84969e','#fffdf3',.45)
+if(surface)for(let [k,p] of Object.entries(ground))paint(p,'hsl('+((k*137)%360)+' 52% 84%)','#406c78',.45)
+drawAir(c);let visible=blocks.filter(o=>o.r*K+X>-20*K&&o.l*K+X<W&&o.b*K+Y>0&&(o.t-A*o.h)*K+Y<H)
+if(A)for(let o of visible){let z=A*o.h;c.save();c.translate(-z*.24,z*.22);paint(o.p,'#30485235');c.restore()}
+for(let o of visible){
+let z=o.h*A,dx=.35*z,col=surface?['#519da8','#d69354','#6786c0','#a771ae','#66a377','#cd7160','#998555'][D.parcel[o.id]%7]:D.zones[o.k][2],hit=selected===o.id
+if(z){let sides=o.sides;if(o.angle!==A){o.angle=A;sides=o.sides=[new Path2D,new Path2D];for(let a of o.P)for(let i=0;i<a.length;i+=2){let j=(i+2)%a.length,x=a[i]/2,y=a[i+1]/2,u=a[j]/2,v=a[j+1]/2;if(u-x+.35*(v-y)>=0)continue;let p=sides[+(v>y)];p.moveTo(x,y);p.lineTo(u,v);p.lineTo(u+dx,v-z);p.lineTo(x+dx,y-z);p.closePath()}}
+for(let j=0;j<2;j++){c.fillStyle=tint(col,j?-.36:-.16);c.fill(sides[j]);c.strokeStyle=c.fillStyle;c.lineWidth=.17;c.stroke(sides[j])}}
+c.save();c.translate(dx,-z);paint(o.p,hit?'#ffdd64':tint(col,.48),hit?'#d34c16':'#30485799',hit?1.5:.37);c.restore()}
+if(rail){c.save();if(K>1.4)for(let [i,ps] of Object.entries(D.platforms)){let [x,y]=S[i];c.fillStyle='#ffcf492e';c.beginPath();c.arc(x,y,Math.max(4,...ps.map(([u,v])=>Math.hypot(u-x,v-y)))+1.7,0,7);c.fill()}c.globalAlpha=.88;c.lineCap='round';c.lineJoin='round';for(let [name,p] of railGeometry)paint(p,D.colors[name]);c.globalAlpha=1;for(let [id,[x,y]] of Object.entries(S)){let p=new Path2D,t=S[id][2].length>1;p.arc(x,y,(t?4:2.1)/Math.sqrt(K),0,7);paint(p,t?'#ffde45':'white','#123743',.85/Math.sqrt(K))}c.restore()}
+labelMap(c)
+}
+let named=true,focusItem=null
+function stationText(id){return D.stationNames[id]+' · '+id+'　'+(S[id][2].length>1?'환승 ':'')+S[id][2].join(' / ')}
+for(const id of Object.keys(D.platforms).sort())$('hub').add(new Option(id+' '+D.stationNames[id]+' · '+S[id][2].join('/'),id))
+$('hub').onchange=e=>{if(e.target.value)locate(D.places.find(r=>r[1]==='Station'&&r[4]===e.target.value))}
+const results=$('results'),query=$('find')
+function findNames(){
+ let q=query.value.trim().toLowerCase();results.innerHTML=''
+ if(!q)return
+ for(let item of D.places.filter(([n,t,x,y,id,k])=>(n+' '+t+' '+id+' '+k+(t==='Station'?' '+D.stationAliases[id].flat().join(' '):'')).toLowerCase().includes(q)).sort((a,b)=>Number(b[0].toLowerCase().startsWith(q))-Number(a[0].toLowerCase().startsWith(q))).slice(0,9)){
+ let b=document.createElement('button');b.textContent=item[0]+' · '+(item[1]==='Station'?item[4]+' '+S[item[4]][2].join('/'):item[1]+' '+item[4]);b.onclick=()=>locate(item);results.append(b)}
+ if(!results.children.length)results.textContent='검색 결과 없음'
+}
+function locate(item){
+ focusItem=item;let [n,t,x,y,id,k]=item;query.value='';results.innerHTML=''
+ selected=t==='Building'?+id:0
+ if(t==='Station'){rail=true;$('train').classList.add('on')}
+ if(t==='Street')$('flat').click()
+ $('info').textContent=t==='Station'?stationText(id):n+' · '+t+' '+id+' · '+D.zones[k][0]
+ view(x,y,Math.min(W,H)/(t==='District'?260:t==='Street'?230:120))
+}
+query.oninput=findNames;query.onkeydown=e=>{if(e.key==='Enter')results.firstElementChild?.click();if(e.key==='Escape'){query.value='';findNames()}}
+$('names').onclick=()=>{named=!named;$('names').classList.toggle('on',named);focusItem=null;queue()}
+function labelMap(c){
+ if(!named&&!focusItem)return
+ c.save();c.scale(1/K,1/K);c.textAlign='center';c.textBaseline='middle';c.lineJoin='round'
+ const occupied=[]
+ function put(item,active){
+ let [n,t,x,y,id]=item,u=x*K,v=y*K,sz=t==='District'?15:12
+ if(!active&&(u+X<20||v+Y<16||u+X>W-20||v+Y>H-20))return
+ if(active&&t==='Street'){c.beginPath();for(let [a,b] of D.streets[id])c.lineTo(a*K,b*K);c.strokeStyle='#ffd252';c.lineWidth=5;c.stroke()}
+ c.font='bold '+sz+'px Arial,sans-serif'
+ let w=c.measureText(n).width/2+8
+ if(!active&&occupied.some(([a,b,r])=>Math.abs(u-a)<w+r&&Math.abs(v-b)<23))return
+ occupied.push([u,v,w]);c.lineWidth=4;c.strokeStyle=active?'#ffdf74':'#fffef4';c.fillStyle=t==='Street'?'#79481c':t==='Station'?'#0650a1':'#153440'
+ c.strokeText(n,u,v);c.fillText(n,u,v)
+ }
+ if(focusItem)put(focusItem,true)
+ if(named)for(let t of (rail?['Station','District','Street','Building']:['District','Street','Building'])){
+ if(t==='Street'&&K<1.25)continue
+ for(let p of D.places)if(p[1]===t&&(t!=='Building'||K>5||D.landmarks[p[4]]&&K>1))put(p,false)}
+ c.restore()
+}
+
+function zoom(f,x=W/2,y=H/2){let k=Math.min(28,Math.max(.6*F,K*f));X=x-(x-X)*k/K;Y=y-(y-Y)*k/K;K=k;fast()}
+cv.onwheel=e=>{e.preventDefault();zoom(Math.exp(-e.deltaY*.0015),e.clientX,e.clientY)}
+let pts=new Map(),move=0
+cv.onpointerdown=e=>{cv.setPointerCapture(e.pointerId);pts.set(e.pointerId,e);move=pts.size>1?50:0}
+cv.onpointermove=e=>{let a=pts.get(e.pointerId);if(!a)return;let b=[...pts.values()].find(v=>v!==a),dx=e.clientX-a.clientX,dy=e.clientY-a.clientY;move+=Math.hypot(dx,dy);if(b){let dist=v=>Math.hypot(v.clientX-b.clientX,v.clientY-b.clientY);zoom(dist(e)/Math.max(1,dist(a)),b.clientX,b.clientY)}else{X+=dx;Y+=dy;fast()}pts.set(e.pointerId,e)}
+cv.onpointercancel=e=>pts.delete(e.pointerId)
+cv.onpointerup=e=>{pts.delete(e.pointerId);if(move>5)return;focusItem=null;let x=(e.clientX-X)/K,y=(e.clientY-Y)/K;
+if(rail){let best=6/Math.sqrt(K),key;for(let [id,[u,v]] of Object.entries(S)){let d=Math.hypot(u-x,v-y);if(d<best){best=d;key=id}}if(key){$('info').textContent=stationText(key);return}}
+for(let [key,l,t,r,b,w] of D.runways){let L=Math.hypot(r-l,b-t),q=((x-l)*(r-l)+(y-t)*(b-t))/L;if(q>0&&q<L&&Math.abs((x-l)*(b-t)-(y-t)*(r-l))<L*w*.5){$('info').textContent=key+' · '+D.zones[key][0]+'　활주로 · 지면 추정';return}}
+
+c.save();c.resetTransform();let o=blocks.findLast(o=>c.isPointInPath(o.p,x-.35*A*o.h,y+A*o.h,'evenodd'));c.restore();selected=o?.id||0;$('info').textContent=o?'지상 '+D.parcel[o.id]+'　'+o.k+' · '+(D.buildingNames[o.id])+'　엑셀 '+(D.sourceCodes[o.k]||'미확인')+'　#'+o.id+'　'+o.h+'층 추정':'FX ISLAND　·　63개 구역';queue()}
+for(let [id,v] of Object.entries({full:.42,low:.15,flat:0}))$(id).onclick=()=>{A=v;for(let t of ['full','low','flat'])$(t).classList.toggle('on',id===t);queue()}
+$('surface').onclick=()=>{$('surface').classList.toggle('on',surface=!surface);$('info').textContent=surface?'도로와 바다로 구분한 지상 구획 · 같은 색은 반복됩니다':'구역별 색상';queue()};let nextAir=0;
+$('airview').onclick=()=>{let key=['T01','H03','H05','T02','R03','T03'][nextAir];nextAir=(nextAir+1)%6;$('flat').click();$('zone').value=key;airFocus(key);$('info').textContent=key+' · '+D.zones[key][0]+'　활주로 '+D.runways.filter(r=>r[0]===key).length+'개 · 다시 누르면 다음 공항'}
+$('plus').onclick=()=>zoom(1.6);$('minus').onclick=()=>zoom(.625);$('home').onclick=reset;$('train').onclick=()=>{$('train').classList.toggle('on',rail=!rail);queue()}
+$('canal').onclick=()=>view(1320,547,Math.min(W/330,H/490))
+for(let k of Object.keys(D.zones).filter(k=>blocks.some(o=>o.k===k)).sort())$('zone').add(new Option(k+' '+D.zones[k][0],k))
+$('review').onchange=e=>{if(!e.target.value)return reset();let [x,y,l]=[[812,987,210],[170,650,165],[220,680,245],[843,655,230],[692,185,300],[1100,870,195],[747,1240,340],[466,1260,245],[1655,922,170],[1540,868,220]][+e.target.value];focusItem=null;selected=0;view(x,y,Math.min(W*.88,H*.68)/l);$('info').textContent=e.target.selectedOptions[0].textContent};$('zone').onchange=e=>{focusItem=null;if(D.runways.some(a=>a[0]===e.target.value))return airFocus(e.target.value);let a=blocks.filter(o=>o.k===e.target.value);if(!a.length)return reset();let x=Math.min(...a.map(o=>o.l)),u=Math.max(...a.map(o=>o.r)),y=Math.min(...a.map(o=>o.t)),v=Math.max(...a.map(o=>o.b));view((x+u)/2,(y+v)/2,Math.min(W/(u-x+60),(H-125)/(v-y+60)))}
+$('save').onclick=()=>{cancelAnimationFrame(frame);draw();let a=document.createElement('a');a.download='FX58.png';a.href=cv.toDataURL();a.click()}
+for(let [id,label] of Object.entries(D.landmarks))$('spot').add(new Option(label,id))
+$('spot').onchange=e=>{focusItem=null;let o=blocks.find(b=>b.id===+e.target.value);if(!o)return reset();selected=o.id;view((o.l+o.r)/2,(o.t+o.b-A*o.h)/2,Math.min(W/175,(H-150)/175));$('info').textContent=D.landmarks[o.id]+' · 엑셀 '+D.sourceCodes[o.k]+' · '+o.h+'층 추정'}
+onresize=resize;resize()
+</script></html>
